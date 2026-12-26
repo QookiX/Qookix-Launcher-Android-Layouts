@@ -1,0 +1,99 @@
+name: Build Layout Index
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'meta/**'
+      - 'layouts/**'
+      - '.github/workflows/build-index.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-layout-index
+  cancel-in-progress: false
+
+jobs:
+  build-index:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Generate index.json
+        run: |
+          python3 - <<'PY'
+          import glob, json, os, time
+
+          items = []
+          for meta_path in sorted(glob.glob("meta/*.json")):
+              try:
+                  with open(meta_path, "r", encoding="utf-8") as f:
+                      m = json.load(f)
+              except Exception as e:
+                  print(f"skip invalid {meta_path}: {e}")
+                  continue
+              lid = str(m.get("id") or os.path.splitext(os.path.basename(meta_path))[0]).strip()
+              layout_path = os.path.join("layouts", f"{lid}.json")
+              if not lid or not os.path.isfile(layout_path):
+                  print(f"skip orphan meta {meta_path} (missing {layout_path})")
+                  continue
+              raw_size = int(m.get("raw_size") or os.path.getsize(layout_path))
+              items.append({
+                  "id": lid,
+                  "name": str(m.get("name") or lid),
+                  "description": str(m.get("description") or ""),
+                  "source_type": "repost" if m.get("source_type") == "repost" else "original",
+                  "source_url": str(m.get("source_url") or ""),
+                  "author": str(m.get("author") or m.get("qookix_user") or ""),
+                  "qookix_user": str(m.get("qookix_user") or ""),
+                  "qookix_uid": int(m.get("qookix_uid") or 0),
+                  "github_login": str(m.get("github_login") or ""),
+                  "github_id": int(m.get("github_id") or 0),
+                  "buttons": int(m.get("buttons") or 0),
+                  "joysticks": int(m.get("joysticks") or 0),
+                  "drawers": int(m.get("drawers") or 0),
+                  "raw_size": raw_size,
+                  "updated_at": int(m.get("updated_at") or 0),
+                  "ai_confidence": int(m.get("ai_confidence") or 0),
+                  "ai_risk_level": str(m.get("ai_risk_level") or ""),
+              })
+
+          items.sort(key=lambda x: (-x["updated_at"], x["id"]))
+
+          prev_items = None
+          if os.path.isfile("index.json"):
+              try:
+                  with open("index.json", "r", encoding="utf-8") as f:
+                      prev_items = json.load(f).get("items")
+              except Exception:
+                  prev_items = None
+
+          if prev_items == items and os.path.isfile("index.json"):
+              print(f"index.json unchanged ({len(items)} items)")
+          else:
+              out = {
+                  "updated_at": int(time.time()),
+                  "count": len(items),
+                  "items": items,
+              }
+              with open("index.json", "w", encoding="utf-8") as f:
+                  json.dump(out, f, ensure_ascii=False, indent=2)
+                  f.write("\n")
+              print(f"wrote index.json ({len(items)} items)")
+          PY
+
+      - name: Commit and push index.json
+        run: |
+          if git diff --quiet index.json 2>/dev/null && [ -z "$(git status --porcelain index.json)" ]; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.json
+          git commit -m "chore(index): rebuild index.json [skip ci]"
+          git push origin main
