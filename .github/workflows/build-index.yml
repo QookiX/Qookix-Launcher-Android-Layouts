@@ -42,6 +42,10 @@ jobs:
                   print(f"skip orphan meta {meta_path} (missing {layout_path})")
                   continue
               raw_size = int(m.get("raw_size") or os.path.getsize(layout_path))
+              revision = int(m.get("revision") or 1)
+              if revision <= 0:
+                  revision = 1
+              versions = m.get("versions") if isinstance(m.get("versions"), list) else []
               items.append({
                   "id": lid,
                   "name": str(m.get("name") or lid),
@@ -57,6 +61,13 @@ jobs:
                   "joysticks": int(m.get("joysticks") or 0),
                   "drawers": int(m.get("drawers") or 0),
                   "raw_size": raw_size,
+                  "revision": revision,
+                  "category": str(m.get("category") or "general"),
+                  "device_model": str(m.get("device_model") or ""),
+                  "screen_res": str(m.get("screen_res") or ""),
+                  "aspect_ratio": str(m.get("aspect_ratio") or ""),
+                  "changelog": str(m.get("changelog") or ""),
+                  "versions": versions,
                   "updated_at": int(m.get("updated_at") or 0),
                   "ai_confidence": int(m.get("ai_confidence") or 0),
                   "ai_risk_level": str(m.get("ai_risk_level") or ""),
@@ -97,3 +108,7 @@ jobs:
           git add index.json
           git commit -m "chore(index): rebuild index.json [skip ci]"
           git push origin main
+
+      - name: Purge jsDelivr cache
+        run: |
+          curl -fsS "https://purge.jsdelivr.net/gh/QookiX/Qookix-Launcher-Android-Layouts@main/index.json" || true
