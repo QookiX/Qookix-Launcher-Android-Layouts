@@ -1,15 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import {
-  Download,
-  ExternalLink,
-  Gamepad2,
-  Heart,
-  RefreshCw,
-  Search,
-  Smartphone,
-  User,
-  X,
-} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Download, Heart, Plus, Search, Upload, User, X } from "lucide-react";
 import {
   REPO_URL,
   categoryLabel,
@@ -17,10 +7,25 @@ import {
   fetchLayoutJson,
   fetchStats,
   formatDate,
+  layoutDirectUrl,
 } from "./lib/api";
+import { createBlankLayout } from "./lib/editorHelpers";
+import {
+  fetchMe,
+  fetchMyFavoriteIds,
+  getSavedToken,
+  reportLayoutDownload,
+  toggleFavorite,
+  type MySubmission,
+  type QookixUser,
+} from "./lib/serviceApi";
 import type { LayoutIndexItem, RawLayoutJson, StatsMap } from "./lib/types";
 import { LayoutCanvas } from "./components/LayoutCanvas";
-import { LayoutPreviewModal } from "./components/LayoutPreviewModal";
+import { LayoutWorkbench } from "./components/LayoutWorkbench";
+import { LayoutEditor } from "./components/LayoutEditor";
+import { LayoutPlaytest } from "./components/LayoutPlaytest";
+import { AccountModal } from "./components/AccountModal";
+import { SubmitModal, type SubmitExistingMeta } from "./components/SubmitModal";
 
 const CATEGORIES = [
   { id: "all", label: "全部" },
@@ -33,10 +38,9 @@ const CATEGORIES = [
 ];
 
 const RATIOS = ["all", "20:9", "16:9", "19.5:9", "21:9", "4:3", "16:10"];
-
 type SortMode = "updated" | "downloads" | "favorites";
 
-function MiniPreview({ item }: { item: LayoutIndexItem }) {
+function MiniThumb({ item }: { item: LayoutIndexItem }) {
   const [data, setData] = useState<RawLayoutJson | null>(null);
   useEffect(() => {
     let active = true;
@@ -50,8 +54,8 @@ function MiniPreview({ item }: { item: LayoutIndexItem }) {
 
   if (!data) {
     return (
-      <div className="flex aspect-[20/9] w-full items-center justify-center rounded-xl border border-white/5 bg-[#0d111a] text-[11px] text-slate-600">
-        预览加载中…
+      <div className="flex aspect-[20/9] w-full items-center justify-center rounded-lg bg-[#1A211C] text-[11px] text-white/40">
+        载入中
       </div>
     );
   }
@@ -80,39 +84,151 @@ export default function App() {
   const [deviceQuery, setDeviceQuery] = useState("");
   const [authorFilter, setAuthorFilter] = useState("");
   const [sort, setSort] = useState<SortMode>("updated");
-  const [activeItem, setActiveItem] = useState<LayoutIndexItem | null>(null);
+  const [activeId, setActiveId] = useState<string>("");
   const [toast, setToast] = useState("");
+  const [editorState, setEditorState] = useState<{
+    layout: RawLayoutJson;
+    name: string;
+    desc: string;
+    existingMeta?: SubmitExistingMeta | null;
+  } | null>(null);
+  const [playtestState, setPlaytestState] = useState<{
+    layout: RawLayoutJson;
+    name: string;
+  } | null>(null);
+  const [user, setUser] = useState<QookixUser | null>(null);
+  const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
+  const [onlyFavorites, setOnlyFavorites] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [accountTab, setAccountTab] = useState<"account" | "submissions">("account");
+  const [submitTarget, setSubmitTarget] = useState<{
+    layout: RawLayoutJson;
+    name: string;
+    desc: string;
+    existingMeta?: SubmitExistingMeta | null;
+  } | null>(null);
+  const importInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!getSavedToken()) return;
+    fetchMe()
+      .then((u) => setUser(u))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!user) {
+      setFavoriteIds(new Set());
+      setOnlyFavorites(false);
+      return;
+    }
+    fetchMyFavoriteIds()
+      .then((ids) => setFavoriteIds(new Set(ids)))
+      .catch(() => {});
+  }, [user]);
+
+  const handleToggleFavorite = async (id: string) => {
+    if (!user) {
+      setAccountTab("account");
+      setAccountOpen(true);
+      showToast("请先登录再收藏");
+      return;
+    }
+    const nextFav = !favoriteIds.has(id);
+    try {
+      const res = await toggleFavorite(id, nextFav);
+      setFavoriteIds((prev) => {
+        const next = new Set(prev);
+        if (res.favorited) next.add(id);
+        else next.delete(id);
+        return next;
+      });
+      setStats((prev) => ({
+        ...prev,
+        [id]: { ...(prev[id] ?? {}), favorites: res.favorites },
+      }));
+      showToast(res.favorited ? "已收藏" : "已取消收藏");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "收藏操作失败");
+    }
+  };
+
+  const handleHeaderImport = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result)) as RawLayoutJson;
+        setEditorState({
+          layout: parsed,
+          name: file.name.replace(/\.json$/i, ""),
+          desc: "",
+        });
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        showToast("已导入到在线编辑器");
+      } catch {
+        showToast("JSON 格式无效");
+      }
+    };
+    reader.readAsText(file);
+  };
 
   const showToast = (msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast(""), 2000);
+    setTimeout(() => setToast(""), 1800);
   };
 
-  const loadAll = async () => {
-    setLoading(true);
-    setError("");
+  const focusAuthor = (author: string) => {
+    setAuthorFilter(author);
+    document.getElementById("catalog-section")?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  const quickDownload = async (item: LayoutIndexItem) => {
     try {
-      const [idx, st] = await Promise.all([fetchLayoutIndex(), fetchStats()]);
-      setItems(idx.items ?? []);
-      setStats(st);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "无法加载布局索引");
-    } finally {
-      setLoading(false);
+      const data = await fetchLayoutJson(item.id);
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `${item.name || item.id}${item.revision ? `-v${item.revision}` : ""}.json`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      reportLayoutDownload(item.id);
+      setStats((prev) => ({
+        ...prev,
+        [item.id]: {
+          ...(prev[item.id] ?? {}),
+          downloads: (prev[item.id]?.downloads ?? 0) + 1,
+        },
+      }));
+      showToast("已开始下载");
+    } catch {
+      window.open(layoutDirectUrl(item.id), "_blank");
     }
   };
 
   useEffect(() => {
-    loadAll();
+    setLoading(true);
+    setError("");
+    Promise.all([fetchLayoutIndex(), fetchStats()])
+      .then(([idx, st]) => {
+        const list = idx.items ?? [];
+        setItems(list);
+        setStats(st);
+        const paramId = new URLSearchParams(window.location.search).get("layout");
+        if (paramId && list.some((it) => it.id === paramId)) {
+          setActiveId(paramId);
+        }
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : "加载布局列表失败"))
+      .finally(() => setLoading(false));
   }, []);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const dq = deviceQuery.trim().toLowerCase();
     const af = authorFilter.trim().toLowerCase();
-
     return items
       .filter((it) => {
+        if (onlyFavorites && !favoriteIds.has(it.id)) return false;
         if (category !== "all" && (it.category || "general").toLowerCase() !== category) {
           return false;
         }
@@ -128,7 +244,14 @@ export default function App() {
           return false;
         }
         if (!q) return true;
-        return [it.name, it.description, it.author, it.github_login, it.device_model, categoryLabel(it.category)]
+        return [
+          it.name,
+          it.description,
+          it.author,
+          it.github_login,
+          it.device_model,
+          categoryLabel(it.category),
+        ]
           .filter(Boolean)
           .some((f) => String(f).toLowerCase().includes(q));
       })
@@ -141,10 +264,13 @@ export default function App() {
         }
         return (b.updated_at ?? 0) - (a.updated_at ?? 0);
       });
-  }, [items, stats, query, category, ratio, deviceQuery, authorFilter, sort]);
+  }, [items, stats, query, category, ratio, deviceQuery, authorFilter, sort, onlyFavorites, favoriteIds]);
 
-  const hasFilters =
-    query || category !== "all" || ratio !== "all" || deviceQuery || authorFilter;
+  const activeItem = activeId ? items.find((it) => it.id === activeId) ?? null : null;
+
+  const hasFilters = Boolean(
+    query || category !== "all" || ratio !== "all" || deviceQuery || authorFilter || onlyFavorites
+  );
 
   const clearFilters = () => {
     setQuery("");
@@ -152,253 +278,386 @@ export default function App() {
     setRatio("all");
     setDeviceQuery("");
     setAuthorFilter("");
+    setOnlyFavorites(false);
   };
 
   return (
-    <div className="min-h-screen">
-      {/* Header */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0b0e14]/80 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3.5 md:px-6">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600/20 text-indigo-400 ring-1 ring-indigo-500/30">
-              <Gamepad2 className="h-5 w-5" />
-            </div>
-            <div>
-              <h1 className="text-base font-semibold leading-tight text-white">
-                QookiX 按键布局市场
-              </h1>
-              <p className="text-[11px] text-slate-400">
-                在线预览 · 切换层级与屏幕比例 · 一键下载 JSON
-              </p>
-            </div>
+    <div className="min-h-screen bg-[#F5F6F3] text-[#1F2421]">
+      {/* Minimal header */}
+      <header className="border-b border-[#DDE1DA] bg-white">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-3.5">
+          <div className="flex items-baseline gap-3">
+            <h1 className="text-base font-semibold tracking-tight text-[#1F2421]">
+              QookiX 布局市场
+            </h1>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <input
+              ref={importInputRef}
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) handleHeaderImport(f);
+                e.target.value = "";
+              }}
+            />
             <button
               type="button"
-              onClick={loadAll}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs text-slate-300 transition hover:bg-white/10"
-              title="刷新列表"
+              onClick={() => importInputRef.current?.click()}
+              className="inline-flex items-center gap-1 rounded-lg border border-[#DDE1DA] bg-white px-2.5 py-1.5 text-[#1F2421] transition hover:bg-[#F5F6F3]"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-              刷新
+              <Upload className="h-3.5 w-3.5" />
+              导入编辑
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setEditorState({ layout: createBlankLayout(), name: "新建布局", desc: "" });
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+              className="inline-flex items-center gap-1 rounded-lg bg-[#1F2421] px-2.5 py-1.5 font-medium text-white transition hover:bg-[#323A35]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              新建布局
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAccountTab("account");
+                setAccountOpen(true);
+              }}
+              className="inline-flex items-center gap-1 rounded-lg border border-[#DDE1DA] bg-white px-2.5 py-1.5 font-medium text-[#1F2421] transition hover:border-[#B45309] hover:text-[#B45309]"
+            >
+              <User className="h-3.5 w-3.5" />
+              {user ? user.nickname || user.username : "登录"}
             </button>
             <a
               href={REPO_URL}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs text-slate-200 transition hover:bg-white/10"
+              className="hidden px-1.5 font-medium text-[#5B645D] transition hover:text-[#1F2421] sm:inline"
             >
               GitHub 仓库
-              <ExternalLink className="h-3.5 w-3.5" />
             </a>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-6 md:px-6">
-        {/* Search & filters */}
-        <div className="mb-6 flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_180px_140px_140px]">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="搜索布局名称、简介、作者…"
-                className="w-full rounded-xl border border-white/10 bg-black/30 py-2 pl-9 pr-3 text-sm text-white placeholder-slate-500 outline-none transition focus:border-indigo-500/60"
-              />
-            </div>
-            <div className="relative">
-              <Smartphone className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+      <main className="mx-auto max-w-6xl space-y-8 px-5 py-6">
+        {/* Live interactive stage / online editor / 3D voxel playtest */}
+        {playtestState ? (
+          <LayoutPlaytest
+            layout={playtestState.layout}
+            title={playtestState.name}
+            onExit={() => setPlaytestState(null)}
+          />
+        ) : editorState ? (
+          <LayoutEditor
+            initialLayout={editorState.layout}
+            initialName={editorState.name}
+            initialDesc={editorState.desc}
+            onExit={() => setEditorState(null)}
+            onSubmitClick={(layout, name, desc) =>
+              setSubmitTarget({ layout, name, desc, existingMeta: editorState.existingMeta ?? null })
+            }
+            onPlaytestClick={(layout, name) => setPlaytestState({ layout, name })}
+            onToast={showToast}
+          />
+        ) : loading && new URLSearchParams(window.location.search).get("layout") ? (
+          <div className="h-[360px] rounded-xl border border-[#DDE1DA] bg-white p-8 text-sm text-[#5B645D]">
+            正在加载布局数据…
+          </div>
+        ) : error ? (
+          <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-sm text-red-700">
+            加载失败：{error}
+          </div>
+        ) : activeItem ? (
+          <LayoutWorkbench
+            item={activeItem}
+            onToast={showToast}
+            onFilterAuthor={focusAuthor}
+            onEditCopy={(layout, name, desc) => {
+              setEditorState({ layout, name, desc });
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            onPlaytest={(layout, name) => {
+              setPlaytestState({ layout, name });
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+          />
+        ) : null}
+
+        {/* Catalog */}
+        <section id="catalog-section" className="space-y-4">
+          {/* Underline category tabs + filters */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DDE1DA]">
+            <nav className="-mb-[1px] flex flex-wrap gap-5" aria-label="玩法分类">
+              {CATEGORIES.map((c) => {
+                const active = category === c.id;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setCategory(c.id)}
+                    className={`border-b-2 pb-2.5 text-sm transition ${
+                      active
+                        ? "border-[#B45309] font-medium text-[#1F2421]"
+                        : "border-transparent text-[#5B645D] hover:text-[#1F2421]"
+                    }`}
+                  >
+                    {c.label}
+                  </button>
+                );
+              })}
+            </nav>
+
+            <div className="flex flex-wrap items-center gap-2 pb-2 text-xs">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#5B645D]" />
+                <input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="搜索名称或作者"
+                  className="w-40 rounded-lg border border-[#DDE1DA] bg-white py-1.5 pl-8 pr-2.5 text-[#1F2421] outline-none focus:border-[#B45309] sm:w-48"
+                />
+              </div>
               <input
                 value={deviceQuery}
                 onChange={(e) => setDeviceQuery(e.target.value)}
-                placeholder="机型关键词…"
-                className="w-full rounded-xl border border-white/10 bg-black/30 py-2 pl-9 pr-3 text-sm text-white placeholder-slate-500 outline-none transition focus:border-indigo-500/60"
+                placeholder="机型关键词"
+                className="w-28 rounded-lg border border-[#DDE1DA] bg-white px-2.5 py-1.5 text-[#1F2421] outline-none focus:border-[#B45309]"
               />
+              <select
+                value={ratio}
+                onChange={(e) => setRatio(e.target.value)}
+                className="rounded-lg border border-[#DDE1DA] bg-white px-2 py-1.5 text-[#1F2421] outline-none"
+              >
+                {RATIOS.map((r) => (
+                  <option key={r} value={r}>
+                    {r === "all" ? "全部比例" : r}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={sort}
+                onChange={(e) => setSort(e.target.value as SortMode)}
+                className="rounded-lg border border-[#DDE1DA] bg-white px-2 py-1.5 text-[#1F2421] outline-none"
+              >
+                <option value="updated">最新</option>
+                <option value="downloads">下载最多</option>
+                <option value="favorites">收藏最多</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!user) {
+                    setAccountTab("account");
+                    setAccountOpen(true);
+                    showToast("请先登录查看收藏");
+                    return;
+                  }
+                  setOnlyFavorites((v) => !v);
+                }}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 transition ${
+                  onlyFavorites
+                    ? "border-[#B45309] bg-[#FEF3E2] font-medium text-[#92400E]"
+                    : "border-[#DDE1DA] bg-white text-[#1F2421] hover:bg-[#F5F6F3]"
+                }`}
+              >
+                <Heart className={`h-3 w-3 ${onlyFavorites ? "fill-[#B45309] text-[#B45309]" : ""}`} />
+                我的收藏
+              </button>
             </div>
-            <select
-              value={ratio}
-              onChange={(e) => setRatio(e.target.value)}
-              className="rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-sm text-slate-200 outline-none"
-            >
-              {RATIOS.map((r) => (
-                <option key={r} value={r}>
-                  {r === "all" ? "全部比例" : r}
-                </option>
-              ))}
-            </select>
-            <select
-              value={sort}
-              onChange={(e) => setSort(e.target.value as SortMode)}
-              className="rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-sm text-slate-200 outline-none"
-            >
-              <option value="updated">最新更新</option>
-              <option value="downloads">下载最多</option>
-              <option value="favorites">收藏最多</option>
-            </select>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {CATEGORIES.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => setCategory(c.id)}
-                  className={`rounded-full px-3 py-1 text-xs transition ${
-                    category === c.id
-                      ? "bg-indigo-600 font-medium text-white"
-                      : "border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10"
-                  }`}
+          {/* Active author filter banner / count */}
+          {authorFilter ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#B45309]/30 bg-[#FEF3E2]/70 px-3.5 py-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2 text-[#1F2421]">
+                <span>
+                  作者 <strong>{authorFilter}</strong> 的全部布局（共 {filtered.length} 个）
+                </span>
+                <a
+                  href={`https://github.com/${authorFilter}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[#B45309] hover:underline"
                 >
-                  {c.label}
-                </button>
-              ))}
+                  GitHub 主页
+                </a>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAuthorFilter("")}
+                className="inline-flex items-center gap-1 rounded border border-[#B45309]/30 bg-white px-2 py-0.5 text-[#92400E] hover:bg-white/80"
+              >
+                显示全部作者
+                <X className="h-3 w-3" />
+              </button>
             </div>
-
-            <div className="flex items-center gap-2 text-xs text-slate-400">
-              {authorFilter && (
-                <button
-                  type="button"
-                  onClick={() => setAuthorFilter("")}
-                  className="inline-flex items-center gap-1 rounded-full bg-indigo-500/20 px-2.5 py-0.5 text-indigo-300"
-                >
-                  <User className="h-3 w-3" />
-                  {authorFilter}
-                  <X className="h-3 w-3" />
-                </button>
-              )}
+          ) : (
+            <div className="flex items-center justify-between text-xs text-[#5B645D]">
               <span>共 {filtered.length} 个布局</span>
               {hasFilters && (
                 <button
                   type="button"
                   onClick={clearFilters}
-                  className="text-indigo-400 hover:underline"
+                  className="text-[#B45309] hover:underline"
                 >
                   清除筛选
                 </button>
               )}
             </div>
-          </div>
-        </div>
+          )}
 
-        {/* Grid */}
-        {loading ? (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {[1, 2, 3].map((n) => (
-              <div
-                key={n}
-                className="h-64 animate-pulse rounded-2xl border border-white/5 bg-white/[0.03]"
-              />
-            ))}
-          </div>
-        ) : error ? (
-          <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-6 text-center text-sm text-rose-300">
-            加载失败：{error}
-          </div>
-        ) : filtered.length === 0 ? (
-          <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-12 text-center">
-            <p className="text-sm text-slate-400">没有找到匹配的布局</p>
-            {hasFilters && (
-              <button
-                type="button"
-                onClick={clearFilters}
-                className="mt-3 rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-indigo-500"
-              >
-                清除筛选
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {filtered.map((item) => {
-              const st = stats[item.id] ?? {};
-              return (
-                <div
-                  key={item.id}
-                  onClick={() => setActiveItem(item)}
-                  className="group flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] p-3.5 transition hover:-translate-y-0.5 hover:border-indigo-500/40 hover:bg-white/[0.05]"
+          {filtered.length === 0 ? (
+            <div className="rounded-xl border border-[#DDE1DA] bg-white p-10 text-center text-sm text-[#5B645D]">
+              没有匹配的布局。
+              {hasFilters && (
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="ml-2 font-medium text-[#B45309] hover:underline"
                 >
-                  <MiniPreview item={item} />
-
-                  <div className="mt-3 flex items-start justify-between gap-2">
-                    <h3 className="truncate text-sm font-semibold text-white group-hover:text-indigo-300">
-                      {item.name}
-                    </h3>
-                    <span className="shrink-0 rounded-md bg-indigo-500/15 px-1.5 py-0.5 text-[10px] text-indigo-300">
-                      {categoryLabel(item.category)}
-                    </span>
-                  </div>
-
-                  {item.description && (
-                    <p className="mt-1 line-clamp-1 text-xs text-slate-400">{item.description}</p>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setAuthorFilter(item.github_login || item.author);
+                  清除筛选
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {filtered.map((item) => {
+                const isActive = activeItem?.id === item.id;
+                const st = stats[item.id] ?? {};
+                return (
+                  <article
+                    key={item.id}
+                    onClick={() => {
+                      setActiveId(item.id);
+                      window.scrollTo({ top: 0, behavior: "smooth" });
                     }}
-                    className="mt-2 flex items-center gap-1 self-start text-xs text-slate-400 transition hover:text-indigo-300"
-                    title="只看该作者的布局"
+                    className={`cursor-pointer rounded-xl border bg-white p-3 transition ${
+                      isActive
+                        ? "border-[#B45309] ring-1 ring-[#B45309]/25"
+                        : "border-[#DDE1DA] hover:border-[#9CA69D]"
+                    }`}
                   >
-                    <User className="h-3 w-3" />
-                    <span>
-                      {item.author}
-                      {item.github_login ? ` · @${item.github_login}` : ""}
-                    </span>
-                  </button>
-
-                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-white/5 pt-2.5 text-[11px] text-slate-400">
-                    <span>
-                      {item.buttons} 键 · {item.joysticks} 摇杆 · {item.drawers} 抽屉
-                    </span>
-                    <div className="flex items-center gap-2.5">
-                      {item.aspect_ratio && (
-                        <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-slate-300">
-                          {item.aspect_ratio}
-                        </span>
-                      )}
-                      {(st.downloads ?? 0) > 0 && (
-                        <span className="inline-flex items-center gap-0.5">
-                          <Download className="h-3 w-3" />
-                          {st.downloads}
-                        </span>
-                      )}
-                      {(st.favorites ?? 0) > 0 && (
-                        <span className="inline-flex items-center gap-0.5">
-                          <Heart className="h-3 w-3" />
-                          {st.favorites}
-                        </span>
-                      )}
+                    <MiniThumb item={item} />
+                    <div className="mt-3 flex items-baseline justify-between gap-2">
+                      <h3 className="truncate text-sm font-semibold text-[#1F2421]">{item.name}</h3>
+                      <span className="shrink-0 text-xs text-[#5B645D]">
+                        {item.aspect_ratio || categoryLabel(item.category)}
+                      </span>
                     </div>
-                  </div>
-                  <div className="mt-1 flex items-center justify-between text-[10px] text-slate-500">
-                    <span>{item.device_model || "通用设备"}</span>
-                    <span>
-                      {item.revision > 0 ? `v${item.revision} · ` : ""}
-                      {formatDate(item.updated_at)}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+                    <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-[#5B645D]">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          focusAuthor(item.github_login || item.author);
+                        }}
+                        className="truncate underline decoration-[#DDE1DA] underline-offset-2 hover:text-[#B45309] hover:decoration-[#B45309]"
+                      >
+                        {item.author}
+                        {item.github_login ? ` (@${item.github_login})` : ""}
+                      </button>
+                      <span className="shrink-0">{item.buttons} 键</span>
+                    </div>
+                    <div className="mt-2 flex items-center justify-between border-t border-[#ECEFE9] pt-2 text-[11px] text-[#5B645D]">
+                      <span className="truncate">{item.device_model || "通用设备"}</span>
+                      <div className="flex shrink-0 items-center gap-2">
+                        {(st.downloads ?? 0) > 0 && (
+                          <span className="inline-flex items-center gap-0.5">
+                            <Download className="h-3 w-3" />
+                            {st.downloads}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleToggleFavorite(item.id);
+                          }}
+                          className={`inline-flex items-center gap-0.5 transition hover:text-[#B45309] ${
+                            favoriteIds.has(item.id) ? "text-[#B45309]" : ""
+                          }`}
+                          title={favoriteIds.has(item.id) ? "取消收藏" : "收藏此布局"}
+                        >
+                          <Heart
+                            className={`h-3 w-3 ${favoriteIds.has(item.id) ? "fill-[#B45309]" : ""}`}
+                          />
+                          {(st.favorites ?? 0) > 0 && st.favorites}
+                        </button>
+                        <span>{formatDate(item.updated_at)}</span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            quickDownload(item);
+                          }}
+                          className="inline-flex items-center rounded border border-[#DDE1DA] bg-[#F5F6F3] p-1 text-[#1F2421] transition hover:border-[#B45309] hover:text-[#B45309]"
+                          title="下载此布局 JSON"
+                        >
+                          <Download className="h-3 w-3" />
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
       </main>
 
-      {activeItem && (
-        <LayoutPreviewModal
-          item={activeItem}
-          onClose={() => setActiveItem(null)}
+      {accountOpen && (
+        <AccountModal
+          user={user}
+          onUserChange={setUser}
+          onEditSubmission={(sub: MySubmission, layout: RawLayoutJson) => {
+            setEditorState({
+              layout,
+              name: sub.name,
+              desc: sub.description || "",
+              existingMeta: {
+                existingId: sub.id,
+                revision: sub.revision,
+                category: sub.category,
+                deviceModel: sub.device_model,
+                screenRes: sub.screen_res,
+                aspectRatio: sub.aspect_ratio,
+                sourceType: sub.source_type,
+                sourceUrl: sub.source_url,
+              },
+            });
+            window.scrollTo({ top: 0, behavior: "smooth" });
+            showToast(`已载入「${sub.name}」，编辑后点击投稿即可发布更新`);
+          }}
+          onClose={() => setAccountOpen(false)}
+          onToast={showToast}
+          initialTab={accountTab}
+        />
+      )}
+
+      {submitTarget && (
+        <SubmitModal
+          layout={submitTarget.layout}
+          initialName={submitTarget.name}
+          initialDesc={submitTarget.desc}
+          existingMeta={submitTarget.existingMeta ?? null}
+          user={user}
+          onOpenLogin={() => {
+            setAccountTab("account");
+            setAccountOpen(true);
+          }}
+          onClose={() => setSubmitTarget(null)}
           onToast={showToast}
         />
       )}
 
       {toast && (
-        <div className="fixed bottom-5 left-1/2 z-[60] -translate-x-1/2 rounded-full border border-white/15 bg-slate-900/95 px-4 py-2 text-xs text-white shadow-xl backdrop-blur">
+        <div className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-[#1F2421] px-4 py-2 text-xs text-white">
           {toast}
         </div>
       )}

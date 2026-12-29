@@ -48,10 +48,27 @@ export interface LayoutStat {
 
 export type StatsMap = Record<string, LayoutStat>;
 
+export interface RawPaintStyle {
+  fill?: number;
+  outline?: number;
+  strokeDp?: number;
+  cornerPercent?: number[];
+  textColor?: number;
+}
+
+export interface RawAppearance {
+  normal?: RawPaintStyle;
+  pressed?: RawPaintStyle;
+}
+
 export interface RawControlButton {
   name?: string;
   width?: number;
   height?: number;
+  widthFraction?: number;
+  heightFraction?: number;
+  widthRelativeToHeight?: boolean;
+  heightRelativeToHeight?: boolean;
   dynamicX?: string;
   dynamicY?: string;
   bgColor?: number;
@@ -73,6 +90,10 @@ export interface RawControlButton {
   passThruEnabled?: boolean;
   groupId?: string;
   layer?: string;
+  zOrder?: number;
+  styleId?: string;
+  appearance?: RawAppearance;
+  darkAppearance?: RawAppearance;
 }
 
 export interface RawDrawer {
@@ -113,6 +134,7 @@ export interface RawLayoutJson {
   mJoystickDataList?: RawJoystick[];
   layers?: RawLayerDef[];
   controlGroups?: RawLayerDef[];
+  styles?: Record<string, RawAppearance | RawPaintStyle>;
 }
 
 export type SceneMode = "game" | "menu" | "all";

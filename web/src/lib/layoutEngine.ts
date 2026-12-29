@@ -61,6 +61,36 @@ export function evalDynamicExpr(
       i++;
       return parsePrimary();
     }
+    // 支持 Pojav 的内置函数：dp(x), px(x), min(a,b), max(a,b), abs(x)
+    if (/[a-zA-Z_]/.test(s[i] ?? "")) {
+      const fnStart = i;
+      while (i < s.length && /[a-zA-Z0-9_]/.test(s[i])) i++;
+      const fn = s.slice(fnStart, i).toLowerCase();
+      skipWs();
+      if (s[i] === "(") {
+        i++;
+        const args: number[] = [];
+        skipWs();
+        if (s[i] !== ")") {
+          while (true) {
+            args.push(parseAddSub());
+            skipWs();
+            if (s[i] === ",") {
+              i++;
+              continue;
+            }
+            break;
+          }
+        }
+        if (s[i] === ")") i++;
+        if (fn === "dp" || fn === "px") return args[0] ?? 0;
+        if (fn === "min") return args.length ? Math.min(...args) : 0;
+        if (fn === "max") return args.length ? Math.max(...args) : 0;
+        if (fn === "abs") return Math.abs(args[0] ?? 0);
+        return args[0] ?? 0;
+      }
+      return vars[fn] ?? 0;
+    }
     const start = i;
     while (i < s.length && /[0-9.]/.test(s[i])) i++;
     const num = Number(s.slice(start, i));
@@ -99,12 +129,17 @@ export function evalDynamicExpr(
 
 const KEY_LABELS: Record<number, string> = {
   [-1]: "打开键盘",
-  [-2]: "控制菜单",
+  [-2]: "显隐控件",
   [-3]: "鼠标左键",
   [-4]: "鼠标右键",
-  [-5]: "鼠标开关",
-  [-10]: "鼠标中键",
-  [-12]: "切换视角模式",
+  [-5]: "虚拟鼠标",
+  [-6]: "鼠标中键",
+  [-7]: "滚轮向上",
+  [-8]: "滚轮向下",
+  [-9]: "游戏菜单",
+  [-10]: "滚轮手势",
+  [-11]: "切游玩层",
+  [-12]: "切菜单层",
   32: "Space",
   65: "A",
   68: "D",
@@ -187,13 +222,28 @@ export type SelectedControl =
   | { kind: "joystick"; index: number; data: RawJoystick; x: number; y: number; w: number; h: number };
 
 export function computeControlRect(
-  ctrl: { width?: number; height?: number; dynamicX?: string; dynamicY?: string },
+  ctrl: {
+    width?: number;
+    height?: number;
+    widthFraction?: number;
+    heightFraction?: number;
+    widthRelativeToHeight?: boolean;
+    heightRelativeToHeight?: boolean;
+    dynamicX?: string;
+    dynamicY?: string;
+  },
   screenW: number,
-  screenH: number,
-  scaleFactor = 1
+  screenH: number
 ): { x: number; y: number; w: number; h: number } {
-  const w = (ctrl.width ?? 50) * scaleFactor;
-  const h = (ctrl.height ?? 50) * scaleFactor;
+  const resolveSize = (dp: number | undefined, frac: number | undefined, relToH?: boolean) => {
+    const ref = relToH ? screenH : screenW;
+    if (ref > 0 && frac != null && frac > 0 && frac <= 1) {
+      return Math.max(1, ref * frac);
+    }
+    return dp ?? 50;
+  };
+  const w = resolveSize(ctrl.width, ctrl.widthFraction, ctrl.widthRelativeToHeight);
+  const h = resolveSize(ctrl.height, ctrl.heightFraction, ctrl.heightRelativeToHeight);
   const vars: Record<string, number> = {
     margin: 2,
     width: w,
@@ -202,7 +252,7 @@ export function computeControlRect(
     screen_height: screenH,
     right: screenW - w,
     bottom: screenH - h,
-    preferred_scale: 1,
+    preferred_scale: 100,
     dpi: 1,
   };
   const x = evalDynamicExpr(ctrl.dynamicX, vars, 0);
@@ -210,18 +260,51 @@ export function computeControlRect(
   return { x, y, w, h };
 }
 
-export function cornerRadiusPx(ctrl: RawControlButton, w: number, h: number): string {
-  const half = Math.min(w, h) / 2;
-  const toPx = (pct?: number) => `${Math.max(0, ((pct ?? 0) / 100) * half).toFixed(1)}px`;
-  if (
-    ctrl.cornerRadiusTL != null ||
-    ctrl.cornerRadiusTR != null ||
-    ctrl.cornerRadiusBR != null ||
-    ctrl.cornerRadiusBL != null
-  ) {
-    return `${toPx(ctrl.cornerRadiusTL)} ${toPx(ctrl.cornerRadiusTR)} ${toPx(
-      ctrl.cornerRadiusBR
-    )} ${toPx(ctrl.cornerRadiusBL)}`;
-  }
-  return toPx(ctrl.cornerRadius ?? 0);
+export interface ResolvedControlStyle {
+  bgColor?: number;
+  strokeColor?: number;
+  strokeWidth: number;
+  textColor?: number;
+  corners: [number, number, number, number];
+}
+
+/** 合并旧字段与导入的 appearance / darkAppearance / styles（对齐 ControlData.appearanceToLegacy） */
+export function resolveControlStyle(
+  ctrl: RawControlButton,
+  styles?: RawLayoutJson["styles"]
+): ResolvedControlStyle {
+  const shared = ctrl.styleId && styles ? styles[ctrl.styleId] : undefined;
+  const sharedNormal =
+    shared && "normal" in shared ? shared.normal : (shared as { fill?: number; outline?: number; strokeDp?: number; cornerPercent?: number[]; textColor?: number } | undefined);
+  const app = ctrl.appearance?.normal ?? ctrl.darkAppearance?.normal ?? sharedNormal;
+
+  const baseCorner = ctrl.cornerRadius ?? 0;
+  const rawCorners = app?.cornerPercent;
+  const corners: [number, number, number, number] =
+    rawCorners && rawCorners.length === 4
+      ? [rawCorners[0] ?? 0, rawCorners[1] ?? 0, rawCorners[2] ?? 0, rawCorners[3] ?? 0]
+      : [
+          ctrl.cornerRadiusTL ?? baseCorner,
+          ctrl.cornerRadiusTR ?? baseCorner,
+          ctrl.cornerRadiusBR ?? baseCorner,
+          ctrl.cornerRadiusBL ?? baseCorner,
+        ];
+
+  return {
+    bgColor: app?.fill ?? ctrl.bgColor,
+    strokeColor: app?.outline ?? ctrl.strokeColor,
+    strokeWidth: app?.strokeDp ?? ctrl.strokeWidth ?? 1,
+    textColor: app?.textColor ?? ctrl.textColor,
+    corners,
+  };
+}
+
+export function cornerRadiusPx(
+  corners: [number, number, number, number],
+  w: number,
+  h: number,
+  pxScale = 1
+): string {
+  const half = (Math.min(w, h) / 2) * pxScale;
+  return corners.map((pct) => `${Math.max(0, (pct / 100) * half).toFixed(2)}px`).join(" ");
 }

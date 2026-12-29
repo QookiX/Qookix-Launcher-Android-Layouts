@@ -3,25 +3,30 @@
 @tailwind utilities;
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
+  --canvas: #f5f6f3;
+  --surface: #ffffff;
+  --ink: #1f2421;
+  --muted: #5b645d;
+  --rule: #dde1da;
+  --accent: #b45309;
+  --accent-soft: #fef3e2;
+  --stage: #1a211c;
 }
 
 body {
-  background:
-    radial-gradient(900px 500px at 15% -10%, rgba(99, 102, 241, 0.14), transparent 60%),
-    radial-gradient(800px 500px at 90% 0%, rgba(16, 185, 129, 0.10), transparent 60%),
-    #0b0e14;
-  min-height: 100vh;
+  background-color: var(--canvas);
+  color: var(--ink);
+  font-feature-settings: "tnum" 1;
 }
 
-.preview-grid {
+.stage-grid {
   background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
-  background-size: 24px 24px;
+    linear-gradient(to right, rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  background-size: 28px 28px;
 }
 
-/* Custom slim scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -30,9 +35,6 @@ body {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.25);
+  background: #c5cbc2;
   border-radius: 999px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.45);
 }

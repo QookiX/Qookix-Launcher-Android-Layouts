@@ -1,8 +1,10 @@
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   argbToCss,
   computeControlRect,
   cornerRadiusPx,
   isVisibleInScene,
+  resolveControlStyle,
   type SelectedControl,
 } from "../lib/layoutEngine";
 import type { RawLayoutJson, SceneMode } from "../lib/types";
@@ -32,48 +34,65 @@ export function LayoutCanvas({
   onSelect,
   interactive = true,
 }: LayoutCanvasProps) {
-  const buttons = layout.mControlDataList ?? [];
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [renderedW, setRenderedW] = useState<number>(viewportW);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const update = () => {
+      if (el.clientWidth > 0) setRenderedW(el.clientWidth);
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const pxScale = renderedW / viewportW;
+
+  const sortedButtons = useMemo(() => {
+    return (layout.mControlDataList ?? [])
+      .map((data, index) => ({ data, index }))
+      .sort((a, b) => (a.data.zOrder ?? 0) - (b.data.zOrder ?? 0));
+  }, [layout.mControlDataList]);
+
   const drawers = layout.mDrawerDataList ?? [];
   const joysticks = layout.mJoystickDataList ?? [];
-  const scaleFactor = (layout.scaledAt ?? 100) / 100;
 
   return (
     <div
-      className={`relative w-full overflow-hidden rounded-xl border border-white/10 bg-[#0d111a] select-none ${
-        showGrid ? "preview-grid" : ""
+      ref={containerRef}
+      className={`relative w-full overflow-hidden rounded-lg bg-[#1A211C] select-none ${
+        showGrid ? "stage-grid" : ""
       }`}
       style={{ aspectRatio: `${viewportW} / ${viewportH}` }}
       onClick={() => interactive && onSelect?.(null)}
     >
-      {/* Center crosshair hint */}
+      {/* Subtle game crosshair & hotbar reference */}
       {showGrid && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-25">
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-30">
           <div className="h-[1px] w-4 bg-white" />
           <div className="absolute h-4 w-[1px] bg-white" />
         </div>
       )}
-
-      {/* Subtle hotbar guide */}
       {showGrid && scene !== "menu" && (
         <div
-          className="pointer-events-none absolute bottom-[2%] left-1/2 -translate-x-1/2 rounded border border-white/15 bg-black/25"
+          className="pointer-events-none absolute bottom-[2%] left-1/2 -translate-x-1/2 rounded-sm border border-white/20 bg-black/25"
           style={{ width: "36%", height: "8.5%" }}
         />
       )}
 
       {/* Buttons */}
-      {buttons.map((b, idx) => {
+      {sortedButtons.map(({ data: b, index: idx }) => {
         if (!isVisibleInScene(b, scene)) return null;
         const gid = b.groupId || b.layer;
         if (gid && hiddenLayers.has(gid)) return null;
 
-        const rect = computeControlRect(b, viewportW, viewportH, scaleFactor);
+        const rect = computeControlRect(b, viewportW, viewportH);
+        const st = resolveControlStyle(b, layout.styles);
         const isSel = selected?.kind === "button" && selected.index === idx;
-        const leftPct = (rect.x / viewportW) * 100;
-        const topPct = (rect.y / viewportH) * 100;
-        const widthPct = (rect.w / viewportW) * 100;
-        const heightPct = (rect.h / viewportH) * 100;
-        const borderW = Math.max(1, b.strokeWidth ?? 1);
+        const borderW = Math.max(0.75, st.strokeWidth * pxScale);
 
         return (
           <button
@@ -85,27 +104,29 @@ export function LayoutCanvas({
               onSelect?.({ kind: "button", index: idx, data: b, ...rect });
             }}
             style={{
-              left: `${leftPct}%`,
-              top: `${topPct}%`,
-              width: `${widthPct}%`,
-              height: `${heightPct}%`,
-              backgroundColor: argbToCss(b.bgColor),
-              borderColor: argbToCss(b.strokeColor, "rgba(255,255,255,0.28)"),
-              borderWidth: interactive ? `${borderW}px` : "1px",
+              left: `${(rect.x / viewportW) * 100}%`,
+              top: `${(rect.y / viewportH) * 100}%`,
+              width: `${(rect.w / viewportW) * 100}%`,
+              height: `${(rect.h / viewportH) * 100}%`,
+              backgroundColor: argbToCss(st.bgColor),
+              borderColor: argbToCss(st.strokeColor, "rgba(255,255,255,0.3)"),
+              borderWidth: `${borderW.toFixed(2)}px`,
               borderStyle: "solid",
-              borderRadius: cornerRadiusPx(b, rect.w, rect.h),
+              borderRadius: cornerRadiusPx(st.corners, rect.w, rect.h, pxScale),
               opacity: b.opacity ?? 1,
-              color: b.textColor != null ? argbToCss(b.textColor, "#fff") : "#f8fafc",
+              color: st.textColor != null ? argbToCss(st.textColor, "#fff") : "#f8fafc",
             }}
-            className={`absolute flex items-center justify-center overflow-hidden px-0.5 text-center leading-none transition ${
-              interactive ? "cursor-pointer hover:brightness-125" : "pointer-events-none"
-            } ${isSel ? "ring-2 ring-indigo-400 ring-offset-1 ring-offset-[#0d111a] z-20" : "z-10"}`}
-            title={b.name || `按键 #${idx + 1}`}
+            className={`absolute flex items-center justify-center overflow-hidden px-0.5 text-center leading-none ${
+              interactive
+                ? "cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#F59E0B]"
+                : "pointer-events-none"
+            } ${isSel ? "ring-2 ring-[#F59E0B] ring-offset-1 ring-offset-[#1A211C] z-20" : "z-10"}`}
+            title={b.name || `按键 ${idx + 1}`}
           >
             {interactive && (
               <span
-                className="truncate font-medium drop-shadow"
-                style={{ fontSize: "clamp(8px, 1.35vw, 13px)" }}
+                className="truncate font-medium"
+                style={{ fontSize: `${Math.max(8, Math.min(14, 12 * pxScale)).toFixed(1)}px` }}
               >
                 {b.name || ""}
               </span>
@@ -121,7 +142,8 @@ export function LayoutCanvas({
         const gid = p.groupId || p.layer;
         if (gid && hiddenLayers.has(gid)) return null;
 
-        const rect = computeControlRect(p, viewportW, viewportH, scaleFactor);
+        const rect = computeControlRect(p, viewportW, viewportH);
+        const st = resolveControlStyle(p, layout.styles);
         const isSel = selected?.kind === "drawer" && selected.index === idx;
         const subButtons = d.buttonProperties ?? [];
 
@@ -144,20 +166,23 @@ export function LayoutCanvas({
                 onSelect?.({ kind: "drawer", index: idx, data: d, ...rect });
               }}
               style={{
-                backgroundColor: argbToCss(p.bgColor, "rgba(59, 130, 246, 0.35)"),
-                borderColor: argbToCss(p.strokeColor, "rgba(147, 197, 253, 0.6)"),
-                borderWidth: "1px",
+                backgroundColor: argbToCss(st.bgColor, "rgba(180, 83, 9, 0.35)"),
+                borderColor: argbToCss(st.strokeColor, "rgba(245, 158, 11, 0.7)"),
+                borderWidth: `${Math.max(0.75, st.strokeWidth * pxScale).toFixed(2)}px`,
                 borderStyle: "dashed",
-                borderRadius: cornerRadiusPx(p, rect.w, rect.h),
+                borderRadius: cornerRadiusPx(st.corners, rect.w, rect.h, pxScale),
                 opacity: p.opacity ?? 1,
               }}
               className={`flex h-full w-full items-center justify-center text-white ${
-                interactive ? "cursor-pointer hover:brightness-125" : "pointer-events-none"
-              } ${isSel ? "ring-2 ring-indigo-400" : ""}`}
+                interactive ? "cursor-pointer" : "pointer-events-none"
+              } ${isSel ? "ring-2 ring-[#F59E0B]" : ""}`}
               title={`抽屉：${p.name || `#${idx + 1}`}`}
             >
               {interactive && (
-                <span className="truncate px-0.5 text-[10px] font-medium">
+                <span
+                  className="truncate px-0.5 font-medium"
+                  style={{ fontSize: `${Math.max(8, Math.min(13, 11 * pxScale)).toFixed(1)}px` }}
+                >
                   {p.name || "抽屉"}
                 </span>
               )}
@@ -167,7 +192,7 @@ export function LayoutCanvas({
                 {subButtons.map((sb, sIdx) => (
                   <div
                     key={sIdx}
-                    className="rounded border border-white/20 bg-slate-900/85 px-1.5 py-0.5 text-center text-[9px] text-slate-200 backdrop-blur"
+                    className="rounded border border-white/25 bg-[#121714]/95 px-1.5 py-0.5 text-center text-[9px] text-white"
                   >
                     {sb.name || `子键 ${sIdx + 1}`}
                   </div>
@@ -183,7 +208,7 @@ export function LayoutCanvas({
         if (!isVisibleInScene(j, scene)) return null;
         if (j.groupId && hiddenLayers.has(j.groupId)) return null;
 
-        const rect = computeControlRect(j, viewportW, viewportH, scaleFactor);
+        const rect = computeControlRect(j, viewportW, viewportH);
         const isSel = selected?.kind === "joystick" && selected.index === idx;
 
         return (
@@ -200,18 +225,18 @@ export function LayoutCanvas({
               top: `${(rect.y / viewportH) * 100}%`,
               width: `${(rect.w / viewportW) * 100}%`,
               height: `${(rect.h / viewportH) * 100}%`,
-              backgroundColor: argbToCss(j.bgColor, "rgba(15, 23, 42, 0.45)"),
-              borderColor: argbToCss(j.strokeColor, "rgba(255, 255, 255, 0.45)"),
-              borderWidth: "1.5px",
+              backgroundColor: argbToCss(j.bgColor, "rgba(255, 255, 255, 0.14)"),
+              borderColor: argbToCss(j.strokeColor, "rgba(255, 255, 255, 0.48)"),
+              borderWidth: `${Math.max(1, (j.strokeWidth ?? 1.5) * pxScale).toFixed(2)}px`,
               borderStyle: "solid",
               opacity: j.opacity ?? 1,
             }}
             className={`absolute flex items-center justify-center rounded-full ${
-              interactive ? "cursor-pointer hover:brightness-125" : "pointer-events-none"
-            } ${isSel ? "ring-2 ring-indigo-400 z-20" : "z-10"}`}
+              interactive ? "cursor-pointer" : "pointer-events-none"
+            } ${isSel ? "ring-2 ring-[#F59E0B] z-20" : "z-10"}`}
             title={j.name || "摇杆"}
           >
-            <span className="h-[36%] w-[36%] rounded-full border border-white/50 bg-white/25" />
+            <span className="h-[36%] w-[36%] rounded-full border border-white/60 bg-white/25" />
           </button>
         );
       })}
