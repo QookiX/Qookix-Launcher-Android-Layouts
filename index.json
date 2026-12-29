@@ -1,7 +1,51 @@
 {
-  "updated_at": 1798362657,
+  "updated_at": 1798562874,
   "count": 2,
   "items": [
+    {
+      "id": "9e7f1fef2a88",
+      "name": "默认布局",
+      "description": "default",
+      "source_type": "original",
+      "source_url": "",
+      "author": "zhayi",
+      "qookix_user": "zhayi",
+      "qookix_uid": 16,
+      "github_login": "ZhaYi-Miao",
+      "github_id": 165556161,
+      "buttons": 17,
+      "joysticks": 0,
+      "drawers": 0,
+      "raw_size": 9467,
+      "revision": 2,
+      "category": "general",
+      "device_model": "OnePlus PKG110",
+      "screen_res": "2376x1080",
+      "aspect_ratio": "20:9",
+      "changelog": "优化了操作手感",
+      "versions": [
+        {
+          "revision": 2,
+          "changelog": "优化了操作手感",
+          "buttons": 17,
+          "joysticks": 0,
+          "drawers": 0,
+          "raw_size": 9467,
+          "created_at": 1798562617
+        },
+        {
+          "revision": 1,
+          "buttons": 20,
+          "joysticks": 0,
+          "drawers": 0,
+          "raw_size": 7034,
+          "created_at": 1798308024
+        }
+      ],
+      "updated_at": 1798562625,
+      "ai_confidence": 99,
+      "ai_risk_level": "low"
+    },
     {
       "id": "6286cb74b640",
       "name": "默认布局",
@@ -34,32 +78,6 @@
         }
       ],
       "updated_at": 1798353677,
-      "ai_confidence": 99,
-      "ai_risk_level": "low"
-    },
-    {
-      "id": "9e7f1fef2a88",
-      "name": "默认布局",
-      "description": "",
-      "source_type": "original",
-      "source_url": "",
-      "author": "zhayi",
-      "qookix_user": "zhayi",
-      "qookix_uid": 16,
-      "github_login": "ZhaYi-Miao",
-      "github_id": 165556161,
-      "buttons": 20,
-      "joysticks": 0,
-      "drawers": 0,
-      "raw_size": 7034,
-      "revision": 1,
-      "category": "general",
-      "device_model": "",
-      "screen_res": "",
-      "aspect_ratio": "",
-      "changelog": "",
-      "versions": [],
-      "updated_at": 1798308031,
       "ai_confidence": 99,
       "ai_risk_level": "low"
     }
