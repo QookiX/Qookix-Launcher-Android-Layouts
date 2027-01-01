@@ -155,14 +155,14 @@ export function AccountModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4"
       onClick={onClose}
     >
       <div
         className="w-full max-w-lg overflow-hidden rounded-xl border border-[#DDE1DA] bg-white shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-[#DDE1DA] px-5 py-3.5">
+        <div className="flex items-center justify-between border-b border-[#DDE1DA] px-4 py-3 sm:px-5 sm:py-3.5">
           <div className="flex items-center gap-4 text-sm">
             <button
               type="button"
@@ -198,7 +198,7 @@ export function AccountModal({
           </button>
         </div>
 
-        <div className="max-h-[75vh] overflow-y-auto p-5 text-sm">
+        <div className="max-h-[82dvh] overflow-y-auto p-4 text-sm sm:p-5">
           {error && (
             <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
               {error}

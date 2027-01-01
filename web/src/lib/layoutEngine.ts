@@ -8,9 +8,9 @@ import type {
 } from "./types";
 
 export const ASPECT_PRESETS: AspectPreset[] = [
-  { id: "20:9", label: "20:9 全面屏", width: 880, height: 396, ratio: "20:9" },
-  { id: "16:9", label: "16:9 横屏", width: 768, height: 432, ratio: "16:9" },
-  { id: "4:3", label: "4:3 平板", width: 640, height: 480, ratio: "4:3" },
+  { id: "20:9", label: "20:9 全面屏", width: 792, height: 360, ratio: "20:9" },
+  { id: "16:9", label: "16:9 横屏", width: 640, height: 360, ratio: "16:9" },
+  { id: "4:3", label: "4:3 平板", width: 800, height: 600, ratio: "4:3" },
 ];
 
 /** 将 Java 有符号/无符号 32 位 ARGB 整数转换为 CSS rgba(...) */

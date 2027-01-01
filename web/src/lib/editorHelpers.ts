@@ -219,3 +219,38 @@ export function createBlankLayout(): RawLayoutJson {
     mJoystickDataList: [],
   };
 }
+
+/** 校验导入的 JSON 是否为有效的 QookiX / Pojav 按键布局文件 */
+export function validateLayoutJson(
+  raw: unknown
+): { ok: true; layout: RawLayoutJson } | { ok: false; reason: string } {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { ok: false, reason: "不是有效的布局文件（根节点必须是 JSON 对象）" };
+  }
+  const obj = raw as Record<string, unknown>;
+  const hasBtnKey = "mControlDataList" in obj;
+  const hasDrwKey = "mDrawerDataList" in obj;
+  const hasJoyKey = "mJoystickDataList" in obj;
+
+  if (!hasBtnKey && !hasDrwKey && !hasJoyKey) {
+    return { ok: false, reason: "不是有效的布局文件（缺少按键/抽屉/摇杆字段）" };
+  }
+  if (hasBtnKey && !Array.isArray(obj.mControlDataList)) {
+    return { ok: false, reason: "mControlDataList 字段格式错误" };
+  }
+  if (hasDrwKey && !Array.isArray(obj.mDrawerDataList)) {
+    return { ok: false, reason: "mDrawerDataList 字段格式错误" };
+  }
+  if (hasJoyKey && !Array.isArray(obj.mJoystickDataList)) {
+    return { ok: false, reason: "mJoystickDataList 字段格式错误" };
+  }
+
+  const btns = (obj.mControlDataList as unknown[] | undefined) ?? [];
+  const drws = (obj.mDrawerDataList as unknown[] | undefined) ?? [];
+  const joys = (obj.mJoystickDataList as unknown[] | undefined) ?? [];
+  if (btns.length === 0 && drws.length === 0 && joys.length === 0) {
+    return { ok: false, reason: "布局文件中没有任何按键、抽屉或摇杆" };
+  }
+
+  return { ok: true, layout: obj as RawLayoutJson };
+}

@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, Copy, Download, ExternalLink, Eye, EyeOff, Pencil, Play } from "lucide-react";
+import { Check, Copy, Download, ExternalLink, Eye, EyeOff, Heart, Pencil, Play, X } from "lucide-react";
 import {
   categoryLabel,
   fetchLayoutJson,
   formatBytes,
   formatDate,
-  layoutDirectUrl,
 } from "../lib/api";
 import {
   ASPECT_PRESETS,
@@ -18,13 +17,29 @@ import { LayoutCanvas } from "./LayoutCanvas";
 
 interface LayoutWorkbenchProps {
   item: LayoutIndexItem;
+  downloads?: number;
+  favorites?: number;
+  isFavorited?: boolean;
+  onToggleFavorite?: () => void;
   onToast: (msg: string) => void;
   onFilterAuthor: (author: string) => void;
   onEditCopy: (layout: RawLayoutJson, name: string, desc: string) => void;
   onPlaytest: (layout: RawLayoutJson, name: string) => void;
+  onClose: () => void;
 }
 
-export function LayoutWorkbench({ item, onToast, onFilterAuthor, onEditCopy, onPlaytest }: LayoutWorkbenchProps) {
+export function LayoutWorkbench({
+  item,
+  downloads = 0,
+  favorites = 0,
+  isFavorited = false,
+  onToggleFavorite,
+  onToast,
+  onFilterAuthor,
+  onEditCopy,
+  onPlaytest,
+  onClose,
+}: LayoutWorkbenchProps) {
   const [selectedRev, setSelectedRev] = useState<number>(0);
   const [layout, setLayout] = useState<RawLayoutJson | null>(null);
   const [loading, setLoading] = useState(true);
@@ -53,7 +68,7 @@ export function LayoutWorkbench({ item, onToast, onFilterAuthor, onEditCopy, onP
     setLoading(true);
     setError("");
     setSelected(null);
-    fetchLayoutJson(item.id, selectedRev || undefined)
+    fetchLayoutJson(item.id, selectedRev || undefined, item.revision)
       .then((data) => {
         if (!active) return;
         setLayout(data);
@@ -86,7 +101,8 @@ export function LayoutWorkbench({ item, onToast, onFilterAuthor, onEditCopy, onP
   };
 
   const handleCopyLink = async () => {
-    await navigator.clipboard.writeText(layoutDirectUrl(item.id, selectedRev || undefined));
+    const shareUrl = `https://layouts.qookix.cn/?layout=${encodeURIComponent(item.id)}`;
+    await navigator.clipboard.writeText(shareUrl);
     setCopied(true);
     onToast("已复制链接");
     setTimeout(() => setCopied(false), 1600);
@@ -114,10 +130,10 @@ export function LayoutWorkbench({ item, onToast, onFilterAuthor, onEditCopy, onP
   return (
     <section className="rounded-xl border border-[#DDE1DA] bg-white">
       {/* Header row */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#DDE1DA] px-5 py-4">
+      <div className="flex flex-col gap-3 border-b border-[#DDE1DA] px-3.5 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4 sm:px-5 sm:py-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-baseline gap-2.5">
-            <h2 className="text-xl font-semibold tracking-tight text-[#1F2421]">{item.name}</h2>
+            <h2 className="text-lg font-semibold tracking-tight text-[#1F2421] sm:text-xl">{item.name}</h2>
             <span className="text-sm text-[#5B645D]">{categoryLabel(item.category)}</span>
             {item.revision > 0 && (
               <span className="text-xs text-[#5B645D]">v{selectedRev || item.revision}</span>
@@ -174,15 +190,25 @@ export function LayoutWorkbench({ item, onToast, onFilterAuthor, onEditCopy, onP
             <Download className="h-3.5 w-3.5" />
             下载布局
           </button>
+          <div className="hidden h-5 w-[1px] bg-[#DDE1DA] sm:block" />
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex items-center justify-center rounded-lg border border-transparent p-1.5 text-[#5B645D] transition hover:border-[#DDE1DA] hover:bg-[#F5F6F3] hover:text-[#1F2421]"
+            title="关闭详情 (Esc)"
+            aria-label="关闭详情"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
       </div>
 
       {/* Interactive body */}
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_276px]">
-        <div className="p-5">
+        <div className="p-3 sm:p-5">
           {/* Inline controls */}
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex flex-wrap items-center gap-4">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-4">
               <div className="flex items-center gap-1">
                 {(
                   [
@@ -206,7 +232,7 @@ export function LayoutWorkbench({ item, onToast, onFilterAuthor, onEditCopy, onP
                 ))}
               </div>
 
-              <div className="h-4 w-[1px] bg-[#DDE1DA]" />
+              <div className="hidden h-4 w-[1px] bg-[#DDE1DA] sm:block" />
 
               <div className="flex items-center gap-1">
                 {ASPECT_PRESETS.map((p) => (
@@ -246,20 +272,6 @@ export function LayoutWorkbench({ item, onToast, onFilterAuthor, onEditCopy, onP
                 >
                   展开抽屉
                 </button>
-              )}
-              {item.versions && item.versions.length > 1 && (
-                <select
-                  value={selectedRev}
-                  onChange={(e) => setSelectedRev(Number(e.target.value))}
-                  className="rounded-md border border-[#DDE1DA] bg-white px-2 py-1 text-[#1F2421] outline-none"
-                >
-                  <option value={0}>最新 (v{item.revision})</option>
-                  {item.versions.map((v) => (
-                    <option key={v.revision} value={v.revision}>
-                      v{v.revision} ({formatDate(v.created_at)})
-                    </option>
-                  ))}
-                </select>
               )}
             </div>
           </div>
@@ -397,6 +409,24 @@ export function LayoutWorkbench({ item, onToast, onFilterAuthor, onEditCopy, onP
               <Row label="适用比例" value={item.aspect_ratio || "通用"} />
               <Row label="文件大小" value={formatBytes(item.raw_size)} />
               <Row label="更新时间" value={formatDate(item.updated_at)} />
+              <Row label="下载量" value={String(downloads)} />
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#5B645D]">收藏量</span>
+                {onToggleFavorite ? (
+                  <button
+                    type="button"
+                    onClick={onToggleFavorite}
+                    className={`inline-flex items-center gap-1 font-medium transition hover:text-[#B45309] ${
+                      isFavorited ? "text-[#B45309]" : "text-[#1F2421]"
+                    }`}
+                  >
+                    <Heart className={`h-3.5 w-3.5 ${isFavorited ? "fill-[#B45309]" : ""}`} />
+                    {favorites}
+                  </button>
+                ) : (
+                  <span className="text-right font-medium text-[#1F2421]">{favorites}</span>
+                )}
+              </div>
               <Row label="来源" value={item.source_type === "repost" ? "转载" : "原创"} />
               {item.source_url && (
                 <a
@@ -435,10 +465,21 @@ export function LayoutWorkbench({ item, onToast, onFilterAuthor, onEditCopy, onP
                         return (
                           <div
                             key={v.revision}
-                            className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 ${
+                            role="button"
+                            tabIndex={0}
+                            onClick={() =>
+                              setSelectedRev(v.revision === item.revision ? 0 : v.revision)
+                            }
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                setSelectedRev(v.revision === item.revision ? 0 : v.revision);
+                              }
+                            }}
+                            className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-2.5 py-2 transition ${
                               isCurrent
-                                ? "border-[#B45309]/50 bg-[#FEF3E2]/60"
-                                : "border-[#DDE1DA] bg-white"
+                                ? "border-[#B45309]/60 bg-[#FEF3E2]/70"
+                                : "border-[#DDE1DA] bg-white hover:border-[#9CA69D] hover:bg-[#F5F6F3]/60"
                             }`}
                           >
                             <div className="min-w-0">
@@ -454,25 +495,17 @@ export function LayoutWorkbench({ item, onToast, onFilterAuthor, onEditCopy, onP
                                 {formatDate(v.created_at)}，{v.buttons} 键，{formatBytes(v.raw_size)}
                               </div>
                             </div>
-                            <div className="flex shrink-0 items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setSelectedRev(v.revision === item.revision ? 0 : v.revision)
-                                }
-                                className="rounded border border-[#DDE1DA] bg-white px-2 py-1 text-[11px] text-[#1F2421] hover:bg-[#F5F6F3]"
-                              >
-                                {isCurrent ? "当前" : "预览"}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDownloadVersion(v.revision)}
-                                className="inline-flex items-center rounded border border-[#DDE1DA] bg-white p-1 text-[#1F2421] hover:bg-[#F5F6F3]"
-                                title={`下载 v${v.revision}`}
-                              >
-                                <Download className="h-3.5 w-3.5" />
-                              </button>
-                            </div>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDownloadVersion(v.revision);
+                              }}
+                              className="inline-flex shrink-0 items-center rounded border border-[#DDE1DA] bg-white p-1.5 text-[#1F2421] hover:border-[#B45309] hover:text-[#B45309]"
+                              title={`下载 v${v.revision}`}
+                            >
+                              <Download className="h-3.5 w-3.5" />
+                            </button>
                           </div>
                         );
                       })

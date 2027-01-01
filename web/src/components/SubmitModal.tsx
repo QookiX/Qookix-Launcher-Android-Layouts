@@ -92,14 +92,14 @@ export function SubmitModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4"
       onClick={onClose}
     >
       <div
         className="w-full max-w-lg overflow-hidden rounded-xl border border-[#DDE1DA] bg-white shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-[#DDE1DA] px-5 py-3.5">
+        <div className="flex items-center justify-between border-b border-[#DDE1DA] px-4 py-3 sm:px-5 sm:py-3.5">
           <h2 className="text-sm font-semibold text-[#1F2421]">
             {isUpdate
               ? `更新布局${existingMeta?.revision ? `（v${existingMeta.revision} → v${existingMeta.revision + 1}）` : ""}`
@@ -114,7 +114,7 @@ export function SubmitModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="max-h-[78vh] space-y-3 overflow-y-auto p-5 text-xs">
+        <form onSubmit={handleSubmit} className="max-h-[82dvh] space-y-3 overflow-y-auto p-4 text-xs sm:p-5">
           {!user ? (
             <div className="rounded-lg border border-[#B45309]/30 bg-[#FEF3E2] p-3 text-[#92400E]">
               投稿前请先登录 QookiX 账号。

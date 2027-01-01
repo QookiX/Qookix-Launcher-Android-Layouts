@@ -54,12 +54,27 @@ export function layoutDirectUrl(id: string, revision?: number): string {
 
 export async function fetchLayoutJson(
   id: string,
-  revision?: number
+  revision?: number,
+  latestRevision?: number
 ): Promise<RawLayoutJson> {
-  const rel =
-    revision && revision > 0
-      ? `layouts/${id}/versions/v${revision}.json`
-      : `layouts/${id}.json`;
+  if (revision && revision > 0) {
+    const verRel = `layouts/${id}/versions/v${revision}.json`;
+    try {
+      return await fetchJsonWithFallback<RawLayoutJson>([
+        `${CDN_MAIN}/${verRel}`,
+        `${RAW_MAIN}/${verRel}`,
+      ]);
+    } catch (err) {
+      if (latestRevision && revision === latestRevision) {
+        return fetchJsonWithFallback<RawLayoutJson>([
+          `${CDN_MAIN}/layouts/${id}.json`,
+          `${RAW_MAIN}/layouts/${id}.json`,
+        ]);
+      }
+      throw new Error("该历史版本未归档，暂无快照");
+    }
+  }
+  const rel = `layouts/${id}.json`;
   return fetchJsonWithFallback<RawLayoutJson>([
     `${CDN_MAIN}/${rel}`,
     `${RAW_MAIN}/${rel}`,

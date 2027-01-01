@@ -28,6 +28,7 @@ import {
   createDefaultDrawer,
   createDefaultJoystick,
   domEventToGlfwKeycode,
+  validateLayoutJson,
   hexAndAlphaToArgb,
   smartAnchorFormulas,
   syncAppearanceFields,
@@ -418,13 +419,18 @@ export function LayoutEditor({
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const parsed = JSON.parse(String(reader.result)) as RawLayoutJson;
-        commitChange(parsed);
+        const parsed = JSON.parse(String(reader.result));
+        const check = validateLayoutJson(parsed);
+        if (!check.ok) {
+          onToast(`导入失败：${check.reason}`);
+          return;
+        }
+        commitChange(check.layout);
         setDocName(file.name.replace(/\.json$/i, ""));
         setSel(null);
         onToast("已导入布局 JSON");
       } catch {
-        onToast("JSON 格式无效");
+        onToast("导入失败：JSON 格式无效");
       }
     };
     reader.readAsText(file);
@@ -640,7 +646,7 @@ export function LayoutEditor({
             ref={stageRef}
             onClick={() => setSel(null)}
             style={{ aspectRatio: `${preset.width} / ${preset.height}` }}
-            className="stage-grid relative w-full select-none overflow-hidden rounded-lg bg-[#1A211C]"
+            className="stage-grid relative w-full touch-none select-none overflow-hidden rounded-lg bg-[#1A211C]"
           >
             {/* Crosshair & hotbar guide */}
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-25">
@@ -793,7 +799,7 @@ export function LayoutEditor({
         </div>
 
         {/* Right property inspector */}
-        <aside className="max-h-[600px] overflow-y-auto border-t border-[#DDE1DA] p-4 text-xs lg:border-l lg:border-t-0">
+        <aside className="border-t border-[#DDE1DA] p-3.5 text-xs sm:p-4 lg:max-h-[600px] lg:overflow-y-auto lg:border-l lg:border-t-0">
           {!sel ? (
             <div className="space-y-3 text-[#5B645D]">
               <div className="border-b border-[#DDE1DA] pb-2 font-semibold text-[#1F2421]">

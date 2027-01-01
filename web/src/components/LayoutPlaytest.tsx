@@ -419,10 +419,31 @@ export function LayoutPlaytest({ layout, title, onExit }: LayoutPlaytestProps) {
     };
 
     const projectCam = (c: Vec3, cw: number, ch: number): [number, number] | null => {
-      if (c.z >= -0.25) return null;
+      if (c.z > -0.03) return null;
       const fov = ch * 0.9;
       const scale = fov / -c.z;
       return [cw / 2 + c.x * scale, ch / 2 - c.y * scale];
+    };
+
+    // Sutherland-Hodgman 近平面裁剪：避免靠近方块时单个顶点越过裁剪面导致整面消失/透视
+    const clipPolygonToNear = (verts: Vec3[], near = -0.04): Vec3[] => {
+      const out: Vec3[] = [];
+      for (let i = 0; i < verts.length; i++) {
+        const curr = verts[i];
+        const next = verts[(i + 1) % verts.length];
+        const currIn = curr.z <= near;
+        const nextIn = next.z <= near;
+        if (currIn) out.push(curr);
+        if (currIn !== nextIn) {
+          const t = (near - curr.z) / (next.z - curr.z);
+          out.push({
+            x: curr.x + (next.x - curr.x) * t,
+            y: curr.y + (next.y - curr.y) * t,
+            z: near,
+          });
+        }
+      }
+      return out;
     };
 
     const drawClippedLine = (
@@ -683,13 +704,21 @@ export function LayoutPlaytest({ layout, title, onExit }: LayoutPlaytestProps) {
             const faces: { depth: number; pts: [number, number][]; fill: string; stroke: string }[] = [];
             for (const [visible, i0, i1, i2, i3, col] of candidates) {
               if (!visible) continue;
-              const p0 = projectCam(camPts[i0], cw, ch);
-              const p1 = projectCam(camPts[i1], cw, ch);
-              const p2 = projectCam(camPts[i2], cw, ch);
-              const p3 = projectCam(camPts[i3], cw, ch);
-              if (!p0 || !p1 || !p2 || !p3) continue;
-              const depth = (camPts[i0].z + camPts[i1].z + camPts[i2].z + camPts[i3].z) / 4;
-              faces.push({ depth, pts: [p0, p1, p2, p3], fill: col, stroke });
+              const clipped = clipPolygonToNear(
+                [camPts[i0], camPts[i1], camPts[i2], camPts[i3]],
+                -0.04
+              );
+              if (clipped.length < 3) continue;
+              const pts: [number, number][] = [];
+              let zSum = 0;
+              for (const v of clipped) {
+                const pv = projectCam(v, cw, ch);
+                if (!pv) continue;
+                pts.push(pv);
+                zSum += v.z;
+              }
+              if (pts.length < 3) continue;
+              faces.push({ depth: zSum / pts.length, pts, fill: col, stroke });
             }
             if (faces.length === 0) return;
             faces.sort((a, b) => a.depth - b.depth);
@@ -781,7 +810,7 @@ export function LayoutPlaytest({ layout, title, onExit }: LayoutPlaytestProps) {
         </div>
       </div>
 
-      <div className="p-4">
+      <div className="p-2.5 sm:p-4">
         <div
           ref={stageRef}
           style={{ aspectRatio: `${preset.width} / ${preset.height}` }}

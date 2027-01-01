@@ -9,7 +9,7 @@ import {
   formatDate,
   layoutDirectUrl,
 } from "./lib/api";
-import { createBlankLayout } from "./lib/editorHelpers";
+import { createBlankLayout, validateLayoutJson } from "./lib/editorHelpers";
 import {
   fetchMe,
   fetchMyFavoriteIds,
@@ -157,16 +157,21 @@ export default function App() {
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const parsed = JSON.parse(String(reader.result)) as RawLayoutJson;
+        const parsed = JSON.parse(String(reader.result));
+        const check = validateLayoutJson(parsed);
+        if (!check.ok) {
+          showToast(`导入失败：${check.reason}`);
+          return;
+        }
         setEditorState({
-          layout: parsed,
+          layout: check.layout,
           name: file.name.replace(/\.json$/i, ""),
           desc: "",
         });
         window.scrollTo({ top: 0, behavior: "smooth" });
         showToast("已导入到在线编辑器");
       } catch {
-        showToast("JSON 格式无效");
+        showToast("导入失败：JSON 格式无效");
       }
     };
     reader.readAsText(file);
@@ -181,6 +186,46 @@ export default function App() {
     setAuthorFilter(author);
     document.getElementById("catalog-section")?.scrollIntoView({ behavior: "smooth" });
   };
+
+  const openLayout = (id: string) => {
+    setActiveId(id);
+    const url = new URL(window.location.href);
+    url.searchParams.set("layout", id);
+    if (window.location.search !== url.search) {
+      window.history.pushState({ layout: id }, "", url.toString());
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const closeLayout = () => {
+    setActiveId("");
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("layout")) {
+      url.searchParams.delete("layout");
+      window.history.pushState({}, "", url.toString());
+    }
+  };
+
+  useEffect(() => {
+    const onPopState = () => {
+      const paramId = new URLSearchParams(window.location.search).get("layout") || "";
+      setActiveId(paramId);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (accountOpen || submitTarget || editorState || playtestState || !activeId) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      closeLayout();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [accountOpen, submitTarget, editorState, playtestState, activeId]);
 
   const quickDownload = async (item: LayoutIndexItem) => {
     try {
@@ -285,13 +330,13 @@ export default function App() {
     <div className="min-h-screen bg-[#F5F6F3] text-[#1F2421]">
       {/* Minimal header */}
       <header className="border-b border-[#DDE1DA] bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-3.5">
-          <div className="flex items-baseline gap-3">
-            <h1 className="text-base font-semibold tracking-tight text-[#1F2421]">
+        <div className="mx-auto flex max-w-6xl flex-col gap-2.5 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-3.5">
+          <div className="flex items-baseline justify-between gap-3">
+            <h1 className="whitespace-nowrap text-base font-semibold tracking-tight text-[#1F2421]">
               QookiX 布局市场
             </h1>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs">
+          <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5 text-xs sm:flex-wrap sm:overflow-visible sm:pb-0">
             <input
               ref={importInputRef}
               type="file"
@@ -306,7 +351,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => importInputRef.current?.click()}
-              className="inline-flex items-center gap-1 rounded-lg border border-[#DDE1DA] bg-white px-2.5 py-1.5 text-[#1F2421] transition hover:bg-[#F5F6F3]"
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#DDE1DA] bg-white px-2.5 py-1.5 text-[#1F2421] transition hover:bg-[#F5F6F3]"
             >
               <Upload className="h-3.5 w-3.5" />
               导入编辑
@@ -317,7 +362,7 @@ export default function App() {
                 setEditorState({ layout: createBlankLayout(), name: "新建布局", desc: "" });
                 window.scrollTo({ top: 0, behavior: "smooth" });
               }}
-              className="inline-flex items-center gap-1 rounded-lg bg-[#1F2421] px-2.5 py-1.5 font-medium text-white transition hover:bg-[#323A35]"
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#1F2421] px-2.5 py-1.5 font-medium text-white transition hover:bg-[#323A35]"
             >
               <Plus className="h-3.5 w-3.5" />
               新建布局
@@ -328,7 +373,7 @@ export default function App() {
                 setAccountTab("account");
                 setAccountOpen(true);
               }}
-              className="inline-flex items-center gap-1 rounded-lg border border-[#DDE1DA] bg-white px-2.5 py-1.5 font-medium text-[#1F2421] transition hover:border-[#B45309] hover:text-[#B45309]"
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#DDE1DA] bg-white px-2.5 py-1.5 font-medium text-[#1F2421] transition hover:border-[#B45309] hover:text-[#B45309]"
             >
               <User className="h-3.5 w-3.5" />
               {user ? user.nickname || user.username : "登录"}
@@ -345,7 +390,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-8 px-5 py-6">
+      <main className="mx-auto max-w-6xl space-y-6 px-3.5 py-4 sm:space-y-8 sm:px-5 sm:py-6">
         {/* Live interactive stage / online editor / 3D voxel playtest */}
         {playtestState ? (
           <LayoutPlaytest
@@ -376,6 +421,10 @@ export default function App() {
         ) : activeItem ? (
           <LayoutWorkbench
             item={activeItem}
+            downloads={stats[activeItem.id]?.downloads ?? 0}
+            favorites={stats[activeItem.id]?.favorites ?? 0}
+            isFavorited={favoriteIds.has(activeItem.id)}
+            onToggleFavorite={() => handleToggleFavorite(activeItem.id)}
             onToast={showToast}
             onFilterAuthor={focusAuthor}
             onEditCopy={(layout, name, desc) => {
@@ -386,14 +435,15 @@ export default function App() {
               setPlaytestState({ layout, name });
               window.scrollTo({ top: 0, behavior: "smooth" });
             }}
+            onClose={closeLayout}
           />
         ) : null}
 
         {/* Catalog */}
         <section id="catalog-section" className="space-y-4">
           {/* Underline category tabs + filters */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DDE1DA]">
-            <nav className="-mb-[1px] flex flex-wrap gap-5" aria-label="玩法分类">
+          <div className="flex flex-col gap-3 border-b border-[#DDE1DA] lg:flex-row lg:items-center lg:justify-between">
+            <nav className="no-scrollbar -mb-[1px] flex flex-nowrap gap-4 overflow-x-auto sm:gap-5" aria-label="玩法分类">
               {CATEGORIES.map((c) => {
                 const active = category === c.id;
                 return (
@@ -401,7 +451,7 @@ export default function App() {
                     key={c.id}
                     type="button"
                     onClick={() => setCategory(c.id)}
-                    className={`border-b-2 pb-2.5 text-sm transition ${
+                    className={`shrink-0 whitespace-nowrap border-b-2 pb-2.5 text-sm transition ${
                       active
                         ? "border-[#B45309] font-medium text-[#1F2421]"
                         : "border-transparent text-[#5B645D] hover:text-[#1F2421]"
@@ -413,21 +463,21 @@ export default function App() {
               })}
             </nav>
 
-            <div className="flex flex-wrap items-center gap-2 pb-2 text-xs">
-              <div className="relative">
+            <div className="flex flex-wrap items-center gap-2 pb-2.5 text-xs lg:pb-2">
+              <div className="relative w-full sm:w-48">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#5B645D]" />
                 <input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="搜索名称或作者"
-                  className="w-40 rounded-lg border border-[#DDE1DA] bg-white py-1.5 pl-8 pr-2.5 text-[#1F2421] outline-none focus:border-[#B45309] sm:w-48"
+                  className="w-full rounded-lg border border-[#DDE1DA] bg-white py-1.5 pl-8 pr-2.5 text-[#1F2421] outline-none focus:border-[#B45309]"
                 />
               </div>
               <input
                 value={deviceQuery}
                 onChange={(e) => setDeviceQuery(e.target.value)}
                 placeholder="机型关键词"
-                className="w-28 rounded-lg border border-[#DDE1DA] bg-white px-2.5 py-1.5 text-[#1F2421] outline-none focus:border-[#B45309]"
+                className="min-w-[104px] flex-1 rounded-lg border border-[#DDE1DA] bg-white px-2.5 py-1.5 text-[#1F2421] outline-none focus:border-[#B45309] sm:w-28 sm:flex-none"
               />
               <select
                 value={ratio}
@@ -512,7 +562,11 @@ export default function App() {
             </div>
           )}
 
-          {filtered.length === 0 ? (
+          {loading ? (
+            <div className="rounded-xl border border-[#DDE1DA] bg-white p-10 text-center text-sm text-[#5B645D]">
+              正在加载布局…
+            </div>
+          ) : filtered.length === 0 ? (
             <div className="rounded-xl border border-[#DDE1DA] bg-white p-10 text-center text-sm text-[#5B645D]">
               没有匹配的布局。
               {hasFilters && (
@@ -533,10 +587,7 @@ export default function App() {
                 return (
                   <article
                     key={item.id}
-                    onClick={() => {
-                      setActiveId(item.id);
-                      window.scrollTo({ top: 0, behavior: "smooth" });
-                    }}
+                    onClick={() => openLayout(item.id)}
                     className={`cursor-pointer rounded-xl border bg-white p-3 transition ${
                       isActive
                         ? "border-[#B45309] ring-1 ring-[#B45309]/25"
@@ -545,7 +596,12 @@ export default function App() {
                   >
                     <MiniThumb item={item} />
                     <div className="mt-3 flex items-baseline justify-between gap-2">
-                      <h3 className="truncate text-sm font-semibold text-[#1F2421]">{item.name}</h3>
+                      <div className="flex min-w-0 items-baseline gap-1.5">
+                        <h3 className="truncate text-sm font-semibold text-[#1F2421]">{item.name}</h3>
+                        <span className="shrink-0 rounded bg-[#F5F6F3] px-1.5 py-0.5 text-[10px] font-medium text-[#5B645D]">
+                          v{item.revision || 1}
+                        </span>
+                      </div>
                       <span className="shrink-0 text-xs text-[#5B645D]">
                         {item.aspect_ratio || categoryLabel(item.category)}
                       </span>
