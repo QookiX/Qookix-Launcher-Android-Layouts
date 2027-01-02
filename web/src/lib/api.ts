@@ -29,6 +29,24 @@ export async function fetchLayoutIndex(): Promise<LayoutIndex> {
   ]);
 }
 
+/** 后台静默校验 GitHub Raw 实时索引（带 5s 超时），避免 jsDelivr @main 边缘缓存残留导致已删布局仍可见。 */
+export async function fetchLayoutIndexFresh(): Promise<LayoutIndex | null> {
+  const ctrl = new AbortController();
+  const timer = window.setTimeout(() => ctrl.abort(), 5000);
+  try {
+    const res = await fetch(`${RAW_MAIN}/index.json`, {
+      cache: "no-store",
+      signal: ctrl.signal,
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as LayoutIndex;
+  } catch {
+    return null;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 export async function fetchStats(): Promise<StatsMap> {
   try {
     const raw = await fetchJsonWithFallback<Record<string, unknown>>([

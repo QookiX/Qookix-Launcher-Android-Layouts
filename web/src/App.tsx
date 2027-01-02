@@ -4,6 +4,7 @@ import {
   REPO_URL,
   categoryLabel,
   fetchLayoutIndex,
+  fetchLayoutIndexFresh,
   fetchLayoutJson,
   fetchStats,
   formatDate,
@@ -262,6 +263,16 @@ export default function App() {
         if (paramId && list.some((it) => it.id === paramId)) {
           setActiveId(paramId);
         }
+        // 首屏先用 jsDelivr 秒开，后台静默向 GitHub Raw 校验一次（不一致才无感更新）
+        const key = (arr: typeof list) =>
+          `${arr.length}:${arr.map((it) => `${it.id}@${it.revision ?? 1}`).join(",")}`;
+        const prevKey = key(list);
+        void fetchLayoutIndexFresh().then((fresh) => {
+          if (!fresh?.items) return;
+          if (key(fresh.items) !== prevKey) {
+            setItems(fresh.items);
+          }
+        });
       })
       .catch((e) => setError(e instanceof Error ? e.message : "加载布局列表失败"))
       .finally(() => setLoading(false));
