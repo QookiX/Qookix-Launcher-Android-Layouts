@@ -592,14 +592,15 @@ export default function App() {
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {filtered.map((item) => {
+              {filtered.map((item, idx) => {
                 const isActive = activeItem?.id === item.id;
                 const st = stats[item.id] ?? {};
                 return (
                   <article
                     key={item.id}
                     onClick={() => openLayout(item.id)}
-                    className={`cursor-pointer rounded-xl border bg-white p-3 transition ${
+                    style={{ animationDelay: `${Math.min(idx * 32, 240)}ms` }}
+                    className={`qx-card-enter qx-card-hover cursor-pointer rounded-xl border bg-white p-3 ${
                       isActive
                         ? "border-[#B45309] ring-1 ring-[#B45309]/25"
                         : "border-[#DDE1DA] hover:border-[#9CA69D]"
@@ -724,7 +725,7 @@ export default function App() {
       )}
 
       {toast && (
-        <div className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-[#1F2421] px-4 py-2 text-xs text-white">
+        <div className="qx-toast-in fixed bottom-5 left-1/2 z-50 rounded-lg bg-[#1F2421] px-4 py-2 text-xs text-white shadow-lg">
           {toast}
         </div>
       )}

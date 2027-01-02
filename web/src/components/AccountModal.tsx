@@ -155,11 +155,11 @@ export function AccountModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4"
+      className="qx-fade-in fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 backdrop-blur-[2px] sm:p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg overflow-hidden rounded-xl border border-[#DDE1DA] bg-white shadow-xl"
+        className="qx-modal-in w-full max-w-lg overflow-hidden rounded-xl border border-[#DDE1DA] bg-white shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-[#DDE1DA] px-4 py-3 sm:px-5 sm:py-3.5">
