@@ -1,42 +1,7 @@
 {
-  "updated_at": 1798893898,
-  "count": 3,
+  "updated_at": 1798894412,
+  "count": 2,
   "items": [
-    {
-      "id": "af6510030fee",
-      "name": "QookiX 《Utility Keys1.5.9》",
-      "description": "",
-      "source_type": "original",
-      "source_url": "",
-      "author": "CCJMLE",
-      "qookix_user": "CCJMLE",
-      "qookix_uid": 17,
-      "github_login": "cjmle",
-      "github_id": 99255116,
-      "buttons": 20,
-      "joysticks": 0,
-      "drawers": 0,
-      "raw_size": 7034,
-      "revision": 1,
-      "category": "general",
-      "device_model": "Xiaomi 25053RT47C",
-      "screen_res": "2772x1280",
-      "aspect_ratio": "20:9",
-      "changelog": "",
-      "versions": [
-        {
-          "revision": 1,
-          "buttons": 20,
-          "joysticks": 0,
-          "drawers": 0,
-          "raw_size": 7034,
-          "created_at": 1798893188
-        }
-      ],
-      "updated_at": 1798893195,
-      "ai_confidence": 99,
-      "ai_risk_level": "low"
-    },
     {
       "id": "9e7f1fef2a88",
       "name": "默认布局",
